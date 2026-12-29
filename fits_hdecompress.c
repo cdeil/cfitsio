@@ -1393,6 +1393,8 @@ unsigned char *scratch;
 	 * log2n is log2 of max(nqx,nqy) rounded up to next power of 2
 	 */
 	nqmax = (nqx>nqy) ? nqx : nqy;
+	/* a quadrant is empty (nqx or nqy = 0) when the image is 1 pixel wide */
+	if (nqmax < 1) nqmax = 1;
 	log2n = (int) (log((float) nqmax)/log(2.0)+0.5);
 	if (nqmax > (1<<log2n)) {
 		log2n += 1;
@@ -1402,6 +1404,9 @@ unsigned char *scratch;
 	 */
 	nqx2=(nqx+1)/2;
 	nqy2=(nqy+1)/2;
+	/* the expansion steps below treat an empty dimension as length 1 */
+	if (nqx2 < 1) nqx2 = 1;
+	if (nqy2 < 1) nqy2 = 1;
 	scratch = (unsigned char *) malloc((size_t)nqx2*nqy2);
 	if (scratch == (unsigned char *) NULL) {
 		ffpmsg("qtree_decode: insufficient memory");
@@ -1509,6 +1514,8 @@ unsigned char *scratch;
 	 * log2n is log2 of max(nqx,nqy) rounded up to next power of 2
 	 */
 	nqmax = (nqx>nqy) ? nqx : nqy;
+	/* a quadrant is empty (nqx or nqy = 0) when the image is 1 pixel wide */
+	if (nqmax < 1) nqmax = 1;
 	log2n = (int) (log((float) nqmax)/log(2.0)+0.5);
 	if (nqmax > (1<<log2n)) {
 		log2n += 1;
@@ -1518,6 +1525,9 @@ unsigned char *scratch;
 	 */
 	nqx2=(nqx+1)/2;
 	nqy2=(nqy+1)/2;
+	/* the expansion steps below treat an empty dimension as length 1 */
+	if (nqx2 < 1) nqx2 = 1;
+	if (nqy2 < 1) nqy2 = 1;
 	scratch = (unsigned char *) malloc((size_t)nqx2*nqy2);
 	if (scratch == (unsigned char *) NULL) {
 		ffpmsg("qtree_decode64: insufficient memory");
