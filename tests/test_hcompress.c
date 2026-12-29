@@ -806,6 +806,68 @@ test_hcompress_high_scale(void)
 	free(compressed);
 }
 
+/*
+ * Regression test for a heap-buffer-overflow in qtree_decode/qtree_copy.
+ *
+ * When a tile stream has ny == 1 (fast axis) and nx >= 5 (slow axis),
+ * dodecode calls qtree_decode for quadrant 1 with nqx = (nx+1)/2 >= 3 and
+ * nqy = ny/2 = 0 (fits_hdecompress.c:1253).  qtree_decode then allocates its
+ * scratch buffer as malloc(nqx2*nqy2) = malloc(((nqx+1)/2) * 0) = malloc(0)
+ * (fits_hdecompress.c:1405), yet still expands the quadtree because
+ * log2(nqx) >= 1, writing past the end of that zero-length buffer in
+ * qtree_copy (fits_hdecompress.c:1803).  The empty quadrant is only decoded
+ * when nbitplanes[1] > 0, which the encoder sets whenever quadrant 2 holds
+ * non-zero (high-frequency) coefficients -- so an ordinary round trip of a
+ * single-row image with horizontal structure reaches the bug.
+ *
+ * Reported via AddressSanitizer against cfitsio 4.8.0.
+ */
+static void
+test_hcompress_single_row_overflow(void)
+{
+	int status = 0;
+	int nx = 5, ny = 1;  /* slow axis 5, fast axis 1 -> empty quadrant 1 */
+	int original[5];
+	int to_compress[5];
+	int decompressed[5];
+	char compressed[1024];
+	long nbytes;
+	int out_nx, out_ny, out_scale;
+	int i;
+
+	/* Strong horizontal alternation forces non-zero quadrant-2 coefficients,
+	 * which makes nbitplanes[1] > 0 so the empty quadrant 1 gets decoded. */
+	original[0] = 0;
+	original[1] = 4000;
+	original[2] = 0;
+	original[3] = 4000;
+	original[4] = 0;
+	for (i = 0; i < nx * ny; i += 1) {
+		to_compress[i] = original[i];
+	}
+
+	/* Compress - modifies input in place */
+	nbytes = sizeof compressed;
+	status = 0;
+	fits_hcompress(to_compress, ny, nx, 0, compressed, &nbytes, &status);
+	fail_if(status != 0);
+	fail_if(nbytes <= 0);
+
+	/* Decompress - this is where the overflow occurs on unfixed code */
+	status = 0;
+	fits_hdecompress((unsigned char *)compressed, sizeof compressed, 0,
+		decompressed, sizeof decompressed / sizeof *decompressed,
+		&out_ny, &out_nx, &out_scale, &status);
+	fail_if(status != 0);
+	fail_if(out_nx != nx);
+	fail_if(out_ny != ny);
+
+	/* Lossless round trip should be exact */
+	for (i = 0; i < nx * ny; i += 1) {
+		fail_if(decompressed[i] != original[i]);
+	}
+}
+
 int
 main(void)
 {
@@ -826,6 +888,7 @@ main(void)
 	test_hcompress64_smooth();
 	test_hcompress64_large_smooth();
 	test_hcompress_high_scale();
+	test_hcompress_single_row_overflow();
 
 	return 0;
 }
