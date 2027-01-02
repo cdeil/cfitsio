@@ -10,7 +10,7 @@
 #define test_path "tg123x.kfj"
 
 static void
-test_create_file(void)
+test_create_file(const char *path)
 {
 	fitsfile *f;
 	int status = 0;
@@ -21,7 +21,7 @@ test_create_file(void)
 		9, 10, 11, 12
 	};
 
-	call_02(ffinit, &f, "!" test_path);
+	call_02(ffinit, &f, path);
 	call_04(ffphps, f, BYTE_IMG, 2, naxes);
 	call_05(ffppr, f, TBYTE, 1, sizeof data, data);
 	call_01(ffclos, f);
@@ -29,14 +29,14 @@ test_create_file(void)
 
 
 static void
-test_open_and_read(void)
+test_open_and_read(const char *path)
 {
 	fitsfile *f;
 	int status = 0;
 	unsigned char data[12];
 	int anynull;
 
-	call_03(ffopen, &f, test_path, READONLY);
+	call_03(ffopen, &f, path, READONLY);
 	call_07(ffgpv, f, TBYTE, 1, 12, NULL, data, &anynull);
 	fail_if(data[0] != 1);
 	fail_if(data[5] != 6);
@@ -170,8 +170,12 @@ main(void)
 	fitsfile *f;
 	int status = 0;
 
-	test_create_file();
-	test_open_and_read();
+	test_create_file("!" test_path);
+	test_open_and_read(test_path);
+	/* Embedded .Z must not select Unix compress for a gzip stream. */
+	test_create_file("!" test_path ".Zone.fits.gz");
+	test_open_and_read(test_path ".Zone.fits.gz");
+	remove(test_path ".Zone.fits.gz");
 	test_error_handling();
 	call_03(ffopen, &f, test_path, READWRITE);
 	test_hdu_operations(f);

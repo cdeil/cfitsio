@@ -553,10 +553,13 @@ int stdout_close(int handle)
     return(status);
 }
 /*--------------------------------------------------------------------------*/
+enum mem_format { MEM_DEFAULT, MEM_LZW, MEM_BZIP2 };
+static int mem_decode(char *, FILE *, int, enum mem_format);
+
 int mem_compress_openrw(char *filename, int rwmode, int *hdl)
 /*
   This routine opens the compressed diskfile and creates an empty memory
-  buffer with an appropriate size, then calls mem_uncompress2mem. It allows
+  buffer with an appropriate size, then calls mem_decode. It allows
   the memory 'file' to be opened with READWRITE access.
 */
 {
@@ -566,11 +569,12 @@ int mem_compress_openrw(char *filename, int rwmode, int *hdl)
 int mem_compress_open(char *filename, int rwmode, int *hdl)
 /*
   This routine opens the compressed diskfile and creates an empty memory
-  buffer with an appropriate size, then calls mem_uncompress2mem.
+  buffer with an appropriate size, then calls mem_decode.
 */
 {
     FILE *diskfile;
     int status, estimated = 1;
+    enum mem_format format = MEM_DEFAULT;
     unsigned char buffer[4];
     size_t finalsize, filesize;
     LONGLONG llsize = 0;
@@ -673,12 +677,18 @@ int mem_compress_open(char *filename, int rwmode, int *hdl)
     else if (memcmp(buffer, "\037\036", 2) == 0)  /* PACK */
         finalsize = 0;  /* for most methods we can't determine final size */
     else if (memcmp(buffer, "\037\235", 2) == 0)  /* LZW */
-        finalsize = 0;  /* for most methods we can't determine final size */
+    {
+        format = MEM_LZW;
+        finalsize = 0;
+    }
     else if (memcmp(buffer, "\037\240", 2) == 0)  /* LZH */
         finalsize = 0;  /* for most methods we can't determine final size */
 #if HAVE_BZIP2
     else if (memcmp(buffer, "BZ", 2) == 0)        /* BZip2 */
-        finalsize = 0;  /* for most methods we can't determine final size */
+    {
+        format = MEM_BZIP2;
+        finalsize = 0;
+    }
 #endif
     else
     {
@@ -714,7 +724,7 @@ int mem_compress_open(char *filename, int rwmode, int *hdl)
     }
 
     /* uncompress file into memory */
-    status = mem_uncompress2mem(filename, diskfile, *hdl);
+    status = mem_decode(filename, diskfile, *hdl, format);
 
     fclose(diskfile);
 
@@ -1071,6 +1081,19 @@ int mem_rawfile_open(char *filename, int rwmode, int *hdl)
 /*--------------------------------------------------------------------------*/
 int mem_uncompress2mem(char *filename, FILE *diskfile, int hdl)
 {
+    /* Streams keep the filename convention. Local files use the signature. */
+    enum mem_format format = MEM_DEFAULT;
+    if (strstr(filename, ".Z"))
+        format = MEM_LZW;
+#if HAVE_BZIP2
+    else if (strstr(filename, ".bz2"))
+        format = MEM_BZIP2;
+#endif
+    return mem_decode(filename, diskfile, hdl, format);
+}
+
+static int mem_decode(char *filename, FILE *diskfile, int hdl, enum mem_format format)
+{
 /*
   lower level routine to uncompress a file into memory.  The file
   has already been opened and the memory buffer has been allocated.
@@ -1081,14 +1104,14 @@ int mem_uncompress2mem(char *filename, FILE *diskfile, int hdl)
   /* uncompress file into memory */
   status = 0;
 
-    if (strstr(filename, ".Z")) {
+    if (format == MEM_LZW) {
          zuncompress2mem(filename, diskfile,
 		 memTable[hdl].memaddrptr,   /* pointer to memory address */
 		 memTable[hdl].memsizeptr,   /* pointer to size of memory */
 		 realloc,                     /* reallocation function */
 		 &finalsize, &status);        /* returned file size nd status*/
 #if HAVE_BZIP2
-    } else if (strstr(filename, ".bz2")) {
+    } else if (format == MEM_BZIP2) {
         bzip2uncompress2mem(filename, diskfile, hdl, &finalsize, &status);
 #endif
     } else {
